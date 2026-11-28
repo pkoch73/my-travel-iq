@@ -1,29 +1,10 @@
 import { Hono } from 'hono';
+import { geocodeWithNominatim } from '../services/trip-map.js';
 
 const app = new Hono();
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-async function geocodeWithNominatim(location) {
-  // Strip parenthetical IATA/airport codes like "(BOS)" or "(AMS)" to avoid confusing Nominatim
-  const query = location.replace(/\s*\([A-Z]{2,4}\)\s*/g, ' ').trim();
-  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1&addressdetails=0`;
-  try {
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent': 'MyTravelIQ/1.0 (https://my-travel-iq.philipp-koch.workers.dev)',
-        'Accept-Language': 'en'
-      }
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return null;
-    return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-  } catch {
-    return null;
-  }
 }
 
 // GET /api/destinations

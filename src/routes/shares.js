@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { buildTripMapData } from '../services/trip-map.js';
 
 const app = new Hono();
 
@@ -132,6 +133,26 @@ publicApp.get('/:token', async (c) => {
     segments: enrichedSegments,
     shared_by: sharer?.name || 'Someone'
   });
+});
+
+publicApp.get('/:token/map', async (c) => {
+  const token = c.req.param('token');
+
+  const share = await c.env.DB.prepare(
+    'SELECT * FROM shares WHERE token = ? AND is_active = 1'
+  ).bind(token).first();
+  if (!share) return c.json({ error: 'Share not found or expired' }, 404);
+
+  if (share.expires_at && new Date(share.expires_at) < new Date()) {
+    return c.json({ error: 'Share link expired' }, 410);
+  }
+
+  const { results: segments } = await c.env.DB.prepare(
+    'SELECT * FROM segments WHERE trip_id = ? ORDER BY start_datetime ASC, sort_order ASC'
+  ).bind(share.trip_id).all();
+
+  const mapData = await buildTripMapData(c.env.DB, segments);
+  return c.json(mapData);
 });
 
 export { publicApp as publicShareRoutes };

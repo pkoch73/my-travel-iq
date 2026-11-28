@@ -95,6 +95,15 @@ function renderSharedTrip(trip) {
     return;
   }
 
+  html += `
+    <div id="sharedViewSwitchBar" class="view-switch-bar">
+      <div class="view-switch" role="tablist" aria-label="Trip view">
+        <button type="button" class="view-switch-btn active" data-view="timeline" role="tab" aria-selected="true">Timeline</button>
+        <button type="button" class="view-switch-btn" data-view="map" role="tab" aria-selected="false">Map</button>
+      </div>
+    </div>
+    <div id="sharedTimeline">`;
+
   const byDate = {};
   const noDate = [];
 
@@ -158,11 +167,34 @@ function renderSharedTrip(trip) {
       html += renderCard(seg);
     }
   }
-  html += '</div>';
+  html += '</div></div>';
+  html += `
+    <div id="sharedMapPanel" class="trip-map-panel" style="display:none">
+      <div class="trip-map-legend">
+        <span class="trip-map-legend-item"><span class="legend-dot legend-dot-stop"></span> Visited / Stay</span>
+        <span class="trip-map-legend-item"><span class="legend-dot legend-dot-layover"></span> Layover</span>
+        <span class="trip-map-legend-item"><span class="legend-line legend-line-flight"></span> Flight</span>
+      </div>
+      <div id="sharedMapStatus" style="display:none"></div>
+      <div id="sharedMapCanvas" class="trip-map-canvas"></div>
+    </div>`;
   container.innerHTML = html;
 
   container.querySelectorAll('.conf-num').forEach(el => {
     el.addEventListener('click', () => copyToClipboard(el.dataset.conf));
+  });
+
+  createTripMapController({
+    switchEl: document.getElementById('sharedViewSwitchBar'),
+    timelineEl: document.getElementById('sharedTimeline'),
+    mapPanelEl: document.getElementById('sharedMapPanel'),
+    mapCanvasEl: document.getElementById('sharedMapCanvas'),
+    statusEl: document.getElementById('sharedMapStatus'),
+    fetchMapData: async () => {
+      const res = await fetch(`/api/shared/${shareToken}/map`);
+      if (!res.ok) throw new Error('Failed to load map');
+      return res.json();
+    }
   });
 }
 
@@ -203,7 +235,7 @@ function renderCard(seg) {
   const typeColor = `var(--${seg.type || 'other'})`;
 
   return `
-    <div class="segment-card" style="border-left-color:${typeColor}">
+    <div class="segment-card" data-segment-id="${seg.id}" style="border-left-color:${typeColor}">
       <div class="segment-header">
         <span class="segment-icon">${segmentIcon(seg.type)}</span>
         <span class="segment-title">${esc(seg.title)}</span>

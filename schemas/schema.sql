@@ -122,3 +122,10 @@ CREATE TABLE IF NOT EXISTS shares (
 );
 CREATE INDEX IF NOT EXISTS idx_shares_token ON shares(token);
 CREATE INDEX IF NOT EXISTS idx_shares_trip ON shares(trip_id);
+
+CREATE TABLE IF NOT EXISTS geocache (
+  location TEXT PRIMARY KEY,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  cached_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
