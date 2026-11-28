@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { buildTripMapData } from '../services/trip-map.js';
 
 const app = new Hono();
 
@@ -91,6 +92,25 @@ app.get('/:id', async (c) => {
   }));
 
   return c.json({ ...trip, my_role: membership.role, segments: enrichedSegments });
+});
+
+// Get geocoded stops (visited places + layovers) and route legs for a trip map
+app.get('/:id/map', async (c) => {
+  const user = c.get('user');
+  const tripId = c.req.param('id');
+
+  const membership = await c.env.DB.prepare(
+    'SELECT role FROM trip_members WHERE trip_id = ? AND user_id = ?'
+  ).bind(tripId, user.id).first();
+  if (!membership) return c.json({ error: 'Not found' }, 404);
+
+  const { results: segments } = await c.env.DB.prepare(
+    `SELECT * FROM segments WHERE trip_id = ?
+     ORDER BY start_datetime ASC, sort_order ASC`
+  ).bind(tripId).all();
+
+  const mapData = await buildTripMapData(c.env.DB, segments);
+  return c.json(mapData);
 });
 
 // Update a trip

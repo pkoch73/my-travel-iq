@@ -1,11 +1,22 @@
 let tripData = null;
 let tripMembers = [];
 let editingSegment = null;
+let tripMapCtrl = null;
 const tripId = getParam('id');
 
 (async function() {
   if (!tripId) { window.location.href = '/'; return; }
   await ensureAuth();
+
+  tripMapCtrl = createTripMapController({
+    switchEl: document.getElementById('viewSwitchBar'),
+    timelineEl: document.getElementById('timeline'),
+    mapPanelEl: document.getElementById('tripMapPanel'),
+    mapCanvasEl: document.getElementById('tripMapCanvas'),
+    statusEl: document.getElementById('tripMapStatus'),
+    fetchMapData: () => api(`/trips/${tripId}/map`)
+  });
+
   await loadTrip();
 
   document.getElementById('addFab').href = `/add.html?tripId=${tripId}`;
@@ -39,7 +50,16 @@ async function loadTrip() {
       ${tripData.description ? `<p class="trip-hero-desc">${esc(tripData.description)}</p>` : ''}
     </div>`;
 
+  const switchBar = document.getElementById('viewSwitchBar');
+  if (switchBar) {
+    switchBar.style.display = tripData.segments.length > 0 ? '' : 'none';
+  }
+  if (tripData.segments.length === 0 && tripMapCtrl && tripMapCtrl.getView() === 'map') {
+    tripMapCtrl.setView('timeline');
+  }
+
   renderTimeline(tripData.segments);
+  if (tripMapCtrl) tripMapCtrl.invalidate();
 }
 
 function renderDayHeader(dk, isToday = false) {
@@ -201,7 +221,7 @@ function renderSegmentCard(seg) {
   const typeColor = `var(--${seg.type || 'other'})`;
 
   return `
-    <div class="segment-card" style="border-left-color:${typeColor}">
+    <div class="segment-card" data-segment-id="${seg.id}" style="border-left-color:${typeColor}">
       <div class="segment-header">
         <span class="segment-icon">${segmentIcon(seg.type)}</span>
         <span class="segment-title">${esc(seg.title)}</span>
