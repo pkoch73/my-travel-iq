@@ -34,9 +34,11 @@ app.post('/:tripId/members/join', async (c) => {
     return c.json({ error: 'share_token is required' }, 400);
   }
 
-  // Verify share token is valid for this trip
+  // Verify share token is valid for this trip and allows joining (not story-only)
   const share = await c.env.DB.prepare(
-    'SELECT id FROM shares WHERE token = ? AND trip_id = ? AND is_active = 1'
+    `SELECT id FROM shares
+     WHERE token = ? AND trip_id = ? AND is_active = 1
+       AND COALESCE(scope, 'itinerary') != 'story'`
   ).bind(share_token, tripId).first();
   if (!share) return c.json({ error: 'Invalid or expired share link' }, 404);
 

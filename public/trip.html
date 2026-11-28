@@ -23,11 +23,15 @@
     <div id="viewSwitchBar" class="view-switch-bar" style="display:none">
       <div class="view-switch" role="tablist" aria-label="Trip view">
         <button type="button" class="view-switch-btn active" data-view="timeline" role="tab" aria-selected="true">Timeline</button>
+        <button type="button" class="view-switch-btn" data-view="story" role="tab" aria-selected="false">Story</button>
         <button type="button" class="view-switch-btn" data-view="map" role="tab" aria-selected="false">Map</button>
       </div>
     </div>
     <div id="timeline">
       <div class="loading"><span class="spinner"></span> Loading...</div>
+    </div>
+    <div id="tripStoryPanel" class="trip-story-panel" style="display:none">
+      <div class="loading"><span class="spinner"></span> Loading travel story...</div>
     </div>
     <div id="tripMapPanel" class="trip-map-panel" style="display:none">
       <div class="trip-map-legend">
@@ -142,11 +146,51 @@
     </div>
   </div>
 
+  <!-- Add / Edit Story Moment Modal -->
+  <div class="modal-overlay" id="storyModal" style="display:none">
+    <div class="modal story-modal">
+      <h2 id="storyModalTitle">Add Travel Moment</h2>
+      <input type="hidden" id="storyEntryId">
+      <input type="hidden" id="storyLat">
+      <input type="hidden" id="storyLng">
+      <div class="form-group">
+        <label>Photos</label>
+        <input type="file" id="storyPhotoInput" accept="image/*" multiple class="story-file-input">
+        <div id="storyPhotoPreviews" class="story-photo-previews"></div>
+        <div id="storyGpsHint" class="story-gps-hint" style="display:none"></div>
+      </div>
+      <div class="form-group">
+        <label>Headline (optional)</label>
+        <input type="text" id="storyTitleInput" placeholder="e.g. Powder run above Svolvær">
+      </div>
+      <div class="form-group">
+        <label>Story / Notes</label>
+        <textarea id="storyBodyInput" rows="4" placeholder="What happened, what you saw, favorite spots..."></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Date &amp; Time</label>
+          <input type="datetime-local" id="storyDateInput">
+        </div>
+        <div class="form-group">
+          <label>Location (optional)</label>
+          <input type="text" id="storyLocationInput" placeholder="e.g. Svolvær, Norway">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="cancelStoryBtn">Cancel</button>
+        <button type="button" class="btn btn-primary" id="saveStoryBtn">Save Moment</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="/js/app.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exifr@7/dist/lite.umd.js"></script>
   <script src="/js/trip-map.js"></script>
+  <script src="/js/trip-story.js"></script>
   <script src="/js/trip.js"></script>
 </body>
 </html>

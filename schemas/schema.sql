@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS shares (
   id TEXT PRIMARY KEY,
   trip_id TEXT NOT NULL,
   token TEXT NOT NULL UNIQUE,
+  scope TEXT NOT NULL DEFAULT 'itinerary',
   created_by TEXT NOT NULL,
   expires_at TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
@@ -122,6 +123,35 @@ CREATE TABLE IF NOT EXISTS shares (
 );
 CREATE INDEX IF NOT EXISTS idx_shares_token ON shares(token);
 CREATE INDEX IF NOT EXISTS idx_shares_trip ON shares(trip_id);
+
+CREATE TABLE IF NOT EXISTS story_entries (
+  id TEXT PRIMARY KEY,
+  trip_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  happened_at TEXT NOT NULL,
+  location TEXT NOT NULL DEFAULT '',
+  lat REAL,
+  lng REAL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_story_entries_trip ON story_entries(trip_id, happened_at);
+
+CREATE TABLE IF NOT EXISTS story_photos (
+  id TEXT PRIMARY KEY,
+  entry_id TEXT NOT NULL,
+  r2_key TEXT NOT NULL,
+  content_type TEXT NOT NULL DEFAULT 'image/jpeg',
+  caption TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (entry_id) REFERENCES story_entries(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_story_photos_entry ON story_photos(entry_id, sort_order);
 
 CREATE TABLE IF NOT EXISTS geocache (
   location TEXT PRIMARY KEY,

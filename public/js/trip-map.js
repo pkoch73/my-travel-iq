@@ -49,7 +49,7 @@ function formatPopupDate(iso) {
   return dateStr;
 }
 
-function createTripMapController({ switchEl, timelineEl, mapPanelEl, mapCanvasEl, statusEl, fetchMapData }) {
+function createTripMapController({ switchEl, timelineEl, storyPanelEl, onStoryActivate, mapPanelEl, mapCanvasEl, statusEl, fetchMapData }) {
   let currentView = 'timeline';
   let mapInstance = null;
   let mapLoaded = false;
@@ -203,20 +203,23 @@ function createTripMapController({ switchEl, timelineEl, mapPanelEl, mapCanvasEl
   }
 
   function setView(view) {
-    currentView = view === 'map' ? 'map' : 'timeline';
+    currentView = (view === 'map' || (view === 'story' && storyPanelEl)) ? view : 'timeline';
     updateButtons();
 
-    if (currentView === 'map') {
-      timelineEl.style.display = 'none';
-      mapPanelEl.style.display = 'block';
+    timelineEl.style.display = currentView === 'timeline' ? '' : 'none';
+    if (storyPanelEl) {
+      storyPanelEl.style.display = currentView === 'story' ? 'block' : 'none';
+    }
+    mapPanelEl.style.display = currentView === 'map' ? 'block' : 'none';
+
+    if (currentView === 'story' && onStoryActivate) {
+      onStoryActivate();
+    } else if (currentView === 'map') {
       if (!mapLoaded) {
         ensureMapLoaded();
       } else if (mapInstance) {
         setTimeout(() => mapInstance.invalidateSize(), 50);
       }
-    } else {
-      mapPanelEl.style.display = 'none';
-      timelineEl.style.display = '';
     }
   }
 
