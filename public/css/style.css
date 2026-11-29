@@ -41,14 +41,19 @@ body {
 }
 
 /* ===== Layout ===== */
-.container { max-width: 720px; margin: 0 auto; padding: 1.25rem; }
+.container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 1.25rem;
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+}
 
 /* ===== Header ===== */
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.9rem 1.25rem;
+  padding: calc(0.9rem + env(safe-area-inset-top, 0px)) 1.25rem 0.9rem;
   background: var(--surface);
   position: sticky;
   top: 0;
@@ -688,8 +693,8 @@ textarea { resize: vertical; min-height: 120px; }
 /* ===== FAB ===== */
 .fab {
   position: fixed;
-  bottom: 1.75rem;
-  right: 1.75rem;
+  bottom: calc(1.75rem + env(safe-area-inset-bottom, 0px));
+  right: calc(1.75rem + env(safe-area-inset-right, 0px));
   width: 58px;
   height: 58px;
   border-radius: 50%;
@@ -1431,4 +1436,14 @@ textarea { resize: vertical; min-height: 120px; }
   .story-card-actions .seg-action {
     opacity: 1;
   }
+}
+
+/* PWA Offline Banner */
+.offline-banner {
+  background: #1A2E1A;
+  color: #DCFCE7;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: calc(0.45rem + env(safe-area-inset-top, 0px)) 1rem 0.45rem;
 }

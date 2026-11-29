@@ -9,13 +9,26 @@ let _currentUser = null;
 
 async function ensureAuth() {
   // Try cookie-based auth first (set by Google OAuth), then localStorage fallback
-  const res = await fetch('/api/auth/me', {
-    credentials: 'same-origin',
-    headers: getToken() ? { 'Authorization': `Bearer ${getToken()}` } : {}
-  });
-  if (res.ok) {
-    _currentUser = await res.json();
-    return true;
+  try {
+    const res = await fetch('/api/auth/me', {
+      credentials: 'same-origin',
+      headers: getToken() ? { 'Authorization': `Bearer ${getToken()}` } : {}
+    });
+    if (res.ok) {
+      _currentUser = await res.json();
+      try { localStorage.setItem('tiq_user_cache', JSON.stringify(_currentUser)); } catch {}
+      return true;
+    }
+    localStorage.removeItem('tiq_user_cache');
+  } catch {
+    // Offline: allow viewing cached trips using last signed-in profile
+    try {
+      const cached = JSON.parse(localStorage.getItem('tiq_user_cache') || 'null');
+      if (cached) {
+        _currentUser = cached;
+        return true;
+      }
+    } catch {}
   }
   // Not authenticated — redirect to login
   window.location.href = '/login.html';
@@ -27,8 +40,9 @@ function getCurrentUser() {
 }
 
 async function logout() {
-  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   localStorage.removeItem('tiq_token');
+  localStorage.removeItem('tiq_user_cache');
   window.location.href = '/login.html';
 }
 
@@ -247,3 +261,35 @@ function generateEndEvents(segments) {
 
 // --- Trip accent colors ---
 const TRIP_COLORS = ['#22C55E', '#F59E0B', '#3B82F6', '#EF4444', '#8B5CF6', '#0EA5E9', '#EA580C', '#6366F1'];
+
+// --- PWA Service Worker & Offline Banner ---
+(function initPwa() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+
+  function syncOfflineBanner() {
+    let banner = document.getElementById('offlineBanner');
+    if (navigator.onLine) {
+      if (banner) banner.remove();
+      return;
+    }
+    if (!banner && document.body) {
+      banner = document.createElement('div');
+      banner.id = 'offlineBanner';
+      banner.className = 'offline-banner';
+      banner.textContent = 'Offline mode — showing saved trips & stories';
+      document.body.prepend(banner);
+    }
+  }
+
+  window.addEventListener('online', syncOfflineBanner);
+  window.addEventListener('offline', syncOfflineBanner);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', syncOfflineBanner);
+  } else {
+    syncOfflineBanner();
+  }
+})();
