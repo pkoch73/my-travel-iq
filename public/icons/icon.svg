@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle globe arcs -->
+  <circle cx="256" cy="256" r="168" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="10"/>
+  <ellipse cx="256" cy="256" rx="88" ry="168" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="10"/>
+  <line x1="88" y1="256" x2="424" y2="256" stroke="rgba(255,255,255,0.22)" stroke-width="10"/>
+  <!-- Paper plane / flight icon -->
+  <path d="M380 144L126 246c-11 4.4-10.5 20.1 0.8 23.8l78.2 25.4 31.8 78.6c4.3 10.6 19.6 10.1 23.2-0.8L395 162c3.9-11.8-6.9-22.4-15-18z" fill="#FFFFFF"/>
+  <path d="M205 295l160-136-116 158z" fill="#DCFCE7"/>
+</svg>
