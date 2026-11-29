@@ -9,6 +9,7 @@ import { extractRoutes } from './routes/extract.js';
 import { sharesRoutes, publicShareRoutes } from './routes/shares.js';
 import { membersRoutes } from './routes/members.js';
 import { destinationsRoutes } from './routes/destinations.js';
+import { storiesRoutes } from './routes/stories.js';
 
 const app = new Hono();
 
@@ -57,5 +58,6 @@ app.route('/api/segments', segmentsRoutes);
 app.route('/api/extract', extractRoutes);
 app.route('/api/shares', sharesRoutes);
 app.route('/api/destinations', destinationsRoutes);
+app.route('/api/stories', storiesRoutes);
 
 export default app;

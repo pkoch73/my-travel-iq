@@ -2,6 +2,11 @@ let tripData = null;
 let tripMembers = [];
 let editingSegment = null;
 let tripMapCtrl = null;
+let storyEntries = [];
+let storyLoaded = false;
+let pendingStoryFiles = [];
+let removedStoryPhotoIds = [];
+let editingStoryEntry = null;
 const tripId = getParam('id');
 
 (async function() {
@@ -11,6 +16,11 @@ const tripId = getParam('id');
   tripMapCtrl = createTripMapController({
     switchEl: document.getElementById('viewSwitchBar'),
     timelineEl: document.getElementById('timeline'),
+    storyPanelEl: document.getElementById('tripStoryPanel'),
+    onStoryActivate: () => {
+      if (!storyLoaded) loadStory();
+      else refreshStoryMapSize(document.getElementById('tripStoryPanel'));
+    },
     mapPanelEl: document.getElementById('tripMapPanel'),
     mapCanvasEl: document.getElementById('tripMapCanvas'),
     statusEl: document.getElementById('tripMapStatus'),
@@ -27,6 +37,9 @@ const tripId = getParam('id');
   document.getElementById('membersBtn').addEventListener('click', openMembersModal);
   document.getElementById('cancelEditSegBtn').addEventListener('click', closeEditSegModal);
   document.getElementById('saveEditSegBtn').addEventListener('click', saveSegment);
+  document.getElementById('cancelStoryBtn').addEventListener('click', closeStoryModal);
+  document.getElementById('saveStoryBtn').addEventListener('click', saveStoryMoment);
+  document.getElementById('storyPhotoInput').addEventListener('change', handleStoryPhotoSelect);
 })();
 
 async function loadTrip() {
@@ -52,10 +65,7 @@ async function loadTrip() {
 
   const switchBar = document.getElementById('viewSwitchBar');
   if (switchBar) {
-    switchBar.style.display = tripData.segments.length > 0 ? '' : 'none';
-  }
-  if (tripData.segments.length === 0 && tripMapCtrl && tripMapCtrl.getView() === 'map') {
-    tripMapCtrl.setView('timeline');
+    switchBar.style.display = '';
   }
 
   renderTimeline(tripData.segments);
@@ -436,28 +446,44 @@ async function openShareModal() {
   modal.style.display = 'flex';
 
   const shares = await api(`/shares/trip/${tripId}`);
+  const storyShares = shares.filter(s => s.scope === 'story');
+  const itineraryShares = shares.filter(s => s.scope !== 'story');
 
-  let html = '';
-  if (shares.length > 0) {
-    html += '<p style="margin-bottom:0.75rem;font-size:0.85rem;color:var(--text-secondary)">Active share links:</p>';
-    for (const s of shares) {
-      const url = `${window.location.origin}/share.html?token=${s.token}`;
-      html += `<div style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem">
-        <input type="text" value="${url}" readonly style="flex:1;font-size:0.8rem" onclick="this.select()">
-        <button class="btn btn-sm btn-secondary" onclick="copyToClipboard('${url}')">Copy</button>
-        <button class="btn btn-sm btn-danger" onclick="revokeShare('${s.id}')">Revoke</button>
-      </div>`;
-    }
-    html += '<hr style="margin:0.75rem 0;border-color:var(--border)">';
-  }
+  const renderShareRows = (list, path) => list.map(s => {
+    const url = `${window.location.origin}${path}?token=${s.token}`;
+    return `<div class="share-link-row">
+      <input type="text" value="${url}" readonly onclick="this.select()">
+      <button type="button" class="btn btn-sm btn-secondary" onclick="copyToClipboard('${url}')">Copy</button>
+      <button type="button" class="btn btn-sm btn-danger" onclick="revokeShare('${s.id}')">Revoke</button>
+    </div>`;
+  }).join('');
 
-  html += '<p style="margin-bottom:0.75rem;font-size:0.85rem;color:var(--text-secondary)">Share links let others view and join your trip.</p>';
-  html += '<button class="btn btn-primary" id="createShareBtn">Generate New Share Link</button>';
+  let html = `
+    <div class="share-section">
+      <div class="share-section-title">📸 Public Travel Story</div>
+      <p class="share-section-desc">Anyone with this link can view your photos &amp; notes without signing in. Flights, hotels, and confirmation numbers stay private.</p>
+      ${renderShareRows(storyShares, '/story.html')}
+      <button type="button" class="btn btn-primary btn-sm" id="createStoryShareBtn">Generate Story Link</button>
+    </div>
+    <hr class="share-divider">
+    <div class="share-section">
+      <div class="share-section-title">✈️ Full Trip &amp; Collaborate</div>
+      <p class="share-section-desc">Lets others view the full itinerary and join this trip as a collaborator.</p>
+      ${renderShareRows(itineraryShares, '/share.html')}
+      <button type="button" class="btn btn-secondary btn-sm" id="createShareBtn">Generate Itinerary Link</button>
+    </div>`;
+
   content.innerHTML = html;
 
+  document.getElementById('createStoryShareBtn').addEventListener('click', async () => {
+    await api('/shares', { method: 'POST', body: { trip_id: tripId, scope: 'story' } });
+    toast('Public story link created');
+    await openShareModal();
+  });
+
   document.getElementById('createShareBtn').addEventListener('click', async () => {
-    await api('/shares', { method: 'POST', body: { trip_id: tripId } });
-    toast('Share link created');
+    await api('/shares', { method: 'POST', body: { trip_id: tripId, scope: 'itinerary' } });
+    toast('Itinerary share link created');
     await openShareModal();
   });
 }
@@ -466,4 +492,201 @@ async function revokeShare(id) {
   await api(`/shares/${id}`, { method: 'DELETE' });
   toast('Share link revoked');
   await openShareModal();
+}
+
+// ========================
+// Travel Story
+// ========================
+
+async function loadStory() {
+  const panel = document.getElementById('tripStoryPanel');
+  if (!panel) return;
+  panel.innerHTML = '<div class="loading"><span class="spinner"></span> Loading travel story...</div>';
+  try {
+    storyEntries = await api(`/stories/trip/${tripId}`);
+    storyLoaded = true;
+    renderStoryPanel();
+  } catch (e) {
+    panel.innerHTML = `<div class="story-empty"><p>Failed to load travel story: ${esc(e.message)}</p></div>`;
+  }
+}
+
+function renderStoryPanel() {
+  const panel = document.getElementById('tripStoryPanel');
+  renderStoryFeed(panel, storyEntries, {
+    editable: true,
+    onAdd: () => openStoryModal(null),
+    onEdit: (entry) => openStoryModal(entry),
+    onDelete: async (entry) => {
+      if (!confirm('Delete this travel moment and its photos?')) return;
+      await api(`/stories/${entry.id}`, { method: 'DELETE' });
+      toast('Moment deleted');
+      await loadStory();
+    }
+  });
+}
+
+function localNowInputVal() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function openStoryModal(entry) {
+  editingStoryEntry = entry || null;
+  pendingStoryFiles = [];
+  removedStoryPhotoIds = [];
+
+  document.getElementById('storyModalTitle').textContent = entry ? 'Edit Travel Moment' : 'Add Travel Moment';
+  document.getElementById('storyEntryId').value = entry ? entry.id : '';
+  document.getElementById('storyTitleInput').value = entry ? (entry.title || '') : '';
+  document.getElementById('storyBodyInput').value = entry ? (entry.body || '') : '';
+  document.getElementById('storyDateInput').value = entry ? dtLocalVal(entry.happened_at) : localNowInputVal();
+  document.getElementById('storyLocationInput').value = entry ? (entry.location || '') : '';
+  document.getElementById('storyLat').value = (entry && entry.lat != null) ? String(entry.lat) : '';
+  document.getElementById('storyLng').value = (entry && entry.lng != null) ? String(entry.lng) : '';
+  document.getElementById('storyPhotoInput').value = '';
+
+  const gpsHint = document.getElementById('storyGpsHint');
+  if (entry && entry.lat != null && entry.lng != null) {
+    gpsHint.textContent = `📍 GPS pinned (${entry.lat.toFixed(4)}, ${entry.lng.toFixed(4)})`;
+    gpsHint.style.display = 'block';
+  } else {
+    gpsHint.style.display = 'none';
+  }
+
+  renderStoryPhotoPreviews();
+  document.getElementById('storyModal').style.display = 'flex';
+}
+
+function closeStoryModal() {
+  document.getElementById('storyModal').style.display = 'none';
+  pendingStoryFiles.forEach(item => URL.revokeObjectURL(item.previewUrl));
+  pendingStoryFiles = [];
+  removedStoryPhotoIds = [];
+  editingStoryEntry = null;
+}
+
+async function handleStoryPhotoSelect(e) {
+  const files = Array.from(e.target.files || []);
+  if (files.length === 0) return;
+
+  let dateAutoFilled = !!editingStoryEntry || pendingStoryFiles.length > 0;
+
+  for (const file of files) {
+    const needDate = !dateAutoFilled;
+    const needGps = !document.getElementById('storyLat').value || !document.getElementById('storyLng').value;
+    if (needDate || needGps) {
+      const exif = await readPhotoExif(file);
+      if (exif.happenedAt && needDate) {
+        document.getElementById('storyDateInput').value = exif.happenedAt;
+        dateAutoFilled = true;
+      }
+      if (exif.lat != null && exif.lng != null && needGps) {
+        document.getElementById('storyLat').value = String(exif.lat);
+        document.getElementById('storyLng').value = String(exif.lng);
+        const gpsHint = document.getElementById('storyGpsHint');
+        gpsHint.textContent = `📍 GPS extracted from photo (${exif.lat.toFixed(4)}, ${exif.lng.toFixed(4)})`;
+        gpsHint.style.display = 'block';
+      }
+    }
+    pendingStoryFiles.push({
+      file,
+      previewUrl: URL.createObjectURL(file)
+    });
+  }
+
+  e.target.value = '';
+  renderStoryPhotoPreviews();
+}
+
+function renderStoryPhotoPreviews() {
+  const wrap = document.getElementById('storyPhotoPreviews');
+  const existingPhotos = (editingStoryEntry?.photos || []).filter(p => !removedStoryPhotoIds.includes(p.id));
+
+  let html = '';
+  for (const p of existingPhotos) {
+    html += `
+      <div class="story-preview-thumb">
+        <img src="${esc(p.url)}" alt="">
+        <button type="button" class="story-preview-remove" data-remove-existing="${esc(p.id)}" title="Remove">&times;</button>
+      </div>`;
+  }
+  pendingStoryFiles.forEach((item, idx) => {
+    html += `
+      <div class="story-preview-thumb">
+        <img src="${item.previewUrl}" alt="">
+        <button type="button" class="story-preview-remove" data-remove-pending="${idx}" title="Remove">&times;</button>
+      </div>`;
+  });
+
+  wrap.innerHTML = html;
+
+  wrap.querySelectorAll('[data-remove-existing]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      removedStoryPhotoIds.push(btn.dataset.removeExisting);
+      renderStoryPhotoPreviews();
+    });
+  });
+  wrap.querySelectorAll('[data-remove-pending]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.removePending);
+      const [removed] = pendingStoryFiles.splice(idx, 1);
+      if (removed) URL.revokeObjectURL(removed.previewUrl);
+      renderStoryPhotoPreviews();
+    });
+  });
+}
+
+async function saveStoryMoment() {
+  const saveBtn = document.getElementById('saveStoryBtn');
+  const title = document.getElementById('storyTitleInput').value.trim();
+  const body = document.getElementById('storyBodyInput').value.trim();
+  const happenedAt = isoFromLocal(document.getElementById('storyDateInput').value) || new Date().toISOString().slice(0, 19);
+  const location = document.getElementById('storyLocationInput').value.trim();
+  const lat = document.getElementById('storyLat').value;
+  const lng = document.getElementById('storyLng').value;
+
+  const existingRemaining = (editingStoryEntry?.photos || []).filter(p => !removedStoryPhotoIds.includes(p.id)).length;
+  if (!title && !body && pendingStoryFiles.length === 0 && existingRemaining === 0) {
+    toast('Add a photo, headline, or note first');
+    return;
+  }
+
+  saveBtn.disabled = true;
+  saveBtn.textContent = pendingStoryFiles.length > 0 ? 'Uploading...' : 'Saving...';
+
+  try {
+    const formData = new FormData();
+    formData.append('title', title);
+    formData.append('body', body);
+    formData.append('happened_at', happenedAt);
+    formData.append('location', location);
+    if (lat) formData.append('lat', lat);
+    if (lng) formData.append('lng', lng);
+    if (editingStoryEntry && removedStoryPhotoIds.length > 0) {
+      formData.append('remove_photo_ids', JSON.stringify(removedStoryPhotoIds));
+    }
+
+    for (const item of pendingStoryFiles) {
+      const compressed = await compressImageFile(item.file);
+      formData.append('photos', compressed, compressed.name || 'photo.jpg');
+    }
+
+    if (editingStoryEntry) {
+      await api(`/stories/${editingStoryEntry.id}`, { method: 'PUT', body: formData });
+      toast('Moment updated');
+    } else {
+      await api(`/stories/trip/${tripId}`, { method: 'POST', body: formData });
+      toast('Moment added');
+    }
+
+    closeStoryModal();
+    await loadStory();
+  } catch (e) {
+    toast('Save failed: ' + e.message);
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Save Moment';
+  }
 }

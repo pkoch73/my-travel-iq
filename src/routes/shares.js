@@ -1,12 +1,15 @@
 import { Hono } from 'hono';
 import { buildTripMapData } from '../services/trip-map.js';
+import { fetchTripStoryEntries } from './stories.js';
 
 const app = new Hono();
 
-// Generate a share link for a trip
+// Generate a share link for a trip (scope: 'itinerary' or 'story')
 app.post('/', async (c) => {
   const user = c.get('user');
-  const { trip_id } = await c.req.json();
+  const body = await c.req.json();
+  const { trip_id } = body;
+  const scope = body.scope === 'story' ? 'story' : 'itinerary';
 
   // Verify membership
   const membership = await c.env.DB.prepare(
@@ -19,10 +22,10 @@ app.post('/', async (c) => {
   const token = crypto.randomUUID().slice(0, 12);
 
   await c.env.DB.prepare(
-    'INSERT INTO shares (id, trip_id, token, created_by) VALUES (?, ?, ?, ?)'
-  ).bind(id, trip_id, token, user.id).run();
+    'INSERT INTO shares (id, trip_id, token, scope, created_by) VALUES (?, ?, ?, ?, ?)'
+  ).bind(id, trip_id, token, scope, user.id).run();
 
-  return c.json({ id, token }, 201);
+  return c.json({ id, token, scope }, 201);
 });
 
 // List shares for a trip
@@ -76,6 +79,11 @@ publicApp.get('/:token', async (c) => {
     'SELECT * FROM shares WHERE token = ? AND is_active = 1'
   ).bind(token).first();
   if (!share) return c.json({ error: 'Share not found or expired' }, 404);
+
+  // Story-only links must never expose private bookings/itinerary details
+  if (share.scope === 'story') {
+    return c.json({ error: 'This link only shares the travel story' }, 404);
+  }
 
   if (share.expires_at && new Date(share.expires_at) < new Date()) {
     return c.json({ error: 'Share link expired' }, 410);
@@ -141,7 +149,7 @@ publicApp.get('/:token/map', async (c) => {
   const share = await c.env.DB.prepare(
     'SELECT * FROM shares WHERE token = ? AND is_active = 1'
   ).bind(token).first();
-  if (!share) return c.json({ error: 'Share not found or expired' }, 404);
+  if (!share || share.scope === 'story') return c.json({ error: 'Share not found or expired' }, 404);
 
   if (share.expires_at && new Date(share.expires_at) < new Date()) {
     return c.json({ error: 'Share link expired' }, 410);
@@ -153,6 +161,78 @@ publicApp.get('/:token/map', async (c) => {
 
   const mapData = await buildTripMapData(c.env.DB, segments);
   return c.json(mapData);
+});
+
+// Public read-only Travel Story (no auth, no bookings/confirmations)
+publicApp.get('/:token/story', async (c) => {
+  const token = c.req.param('token');
+
+  const share = await c.env.DB.prepare(
+    'SELECT * FROM shares WHERE token = ? AND is_active = 1'
+  ).bind(token).first();
+  if (!share) return c.json({ error: 'Story not found or link revoked' }, 404);
+
+  if (share.expires_at && new Date(share.expires_at) < new Date()) {
+    return c.json({ error: 'Story link expired' }, 410);
+  }
+
+  const trip = await c.env.DB.prepare(
+    'SELECT id, name, description, start_date, end_date FROM trips WHERE id = ?'
+  ).bind(share.trip_id).first();
+  if (!trip) return c.json({ error: 'Trip not found' }, 404);
+
+  const sharer = await c.env.DB.prepare(
+    'SELECT name FROM users WHERE id = ?'
+  ).bind(share.created_by).first();
+
+  const entries = await fetchTripStoryEntries(
+    c.env.DB,
+    share.trip_id,
+    (photoId) => `/api/shared/${token}/photos/${photoId}`
+  );
+
+  return c.json({
+    id: trip.id,
+    name: trip.name,
+    description: trip.description,
+    start_date: trip.start_date,
+    end_date: trip.end_date,
+    shared_by: sharer?.name || 'Someone',
+    entries
+  });
+});
+
+// Public story photo stream (scoped strictly to the shared trip)
+publicApp.get('/:token/photos/:photoId', async (c) => {
+  const token = c.req.param('token');
+  const photoId = c.req.param('photoId');
+
+  const share = await c.env.DB.prepare(
+    'SELECT trip_id, expires_at FROM shares WHERE token = ? AND is_active = 1'
+  ).bind(token).first();
+  if (!share) return c.json({ error: 'Not found' }, 404);
+
+  if (share.expires_at && new Date(share.expires_at) < new Date()) {
+    return c.json({ error: 'Link expired' }, 410);
+  }
+
+  const photo = await c.env.DB.prepare(
+    `SELECT p.r2_key, p.content_type
+     FROM story_photos p
+     JOIN story_entries e ON e.id = p.entry_id
+     WHERE p.id = ? AND e.trip_id = ?`
+  ).bind(photoId, share.trip_id).first();
+  if (!photo) return c.json({ error: 'Photo not found' }, 404);
+
+  const obj = await c.env.R2.get(photo.r2_key);
+  if (!obj) return c.json({ error: 'Photo not found' }, 404);
+
+  return new Response(obj.body, {
+    headers: {
+      'Content-Type': photo.content_type || obj.httpMetadata?.contentType || 'image/jpeg',
+      'Cache-Control': 'public, max-age=31536000, immutable'
+    }
+  });
 });
 
 export { publicApp as publicShareRoutes };
